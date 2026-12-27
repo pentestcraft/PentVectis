@@ -1,0 +1,5 @@
+PENTVECTIS CLASSROOM REPORT — SYNTHETIC EXAMPLE
+Target: loopback lab only
+Observation: HTTP service responds on the training fixture.
+Evidence status: illustrative; not a confirmed vulnerability or live finding.
+Recommendation: verify response headers, keep the service bound to loopback, and document findings from your own repeatable check.

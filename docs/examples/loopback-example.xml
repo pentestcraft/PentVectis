@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!-- Teaching fixture: synthetic output, not an observed scan. -->
+<nmaprun scanner="nmap">
+  <host>
+    <status state="up"/>
+    <address addr="127.0.0.1" addrtype="ipv4"/>
+    <ports>
+      <port protocol="tcp" portid="8000"><state state="open"/><service name="http-alt"/></port>
+    </ports>
+  </host>
+</nmaprun>
