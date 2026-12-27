@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+*.sqlite
+*.sqlite-*
+*.db-wal
+*.db-shm
+pentvectis-nse-inventory.json
+pentvectis-*.json
+docs/screenshots/live/
+.pytest_cache/
+.DS_Store
