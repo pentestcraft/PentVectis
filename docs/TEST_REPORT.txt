@@ -1,0 +1,35 @@
+PentVectis v1.1.0 — validation
+PASS — Python compilation and JavaScript syntax checking.
+PASS — fifteen Python tests, including catalog counts, target and public website scope, multi-address DNS parsing via mocks, adapter argument construction, Nmap script-file discovery, a 612-file synthetic inventory, the supplied 612-name reference manifest and installed/missing counts, a 612-name complete inventory plus one extra file fixture, twelve added diagnostic interfaces (six in the preceding revision and six new ones) and public-target/credential review guards, metadata parsing, SQLite refresh including additions/removals, mocked multi-NSE worker and strict selection validation, and four startup URL launch requests via a mocked browser opener, XML parsing/entity rejection, real local HTTP HEAD/response header and redirect observation, login/auth, offline login rejection, actual localhost TCP reachability, and exact submitted domain/URL and separately resolved IP in new SQLite history records.
+PASS — Node DOM-stub regression test: persistent modal errors, invalid target handling, public-profile filtering, NSE multi-select, diagnostic-only dispatch, suggested ports, exact target and resolved-IP display, explicit credential-review status and separate installed/missing counts, reset from 105 filtered to all 612 fixture entries, complete inventory metadata export, and availability filter/reset plus direct-profile status after disappearance and reappearance in simulated refresh responses.
+PASS — MP3 files decode; introduction 70.03 seconds, new eagle effect 3.03 seconds. Intro mean level increased from -44.5 dBFS to -18.0 dBFS, peak -1.3 dBFS. Original tempo increased 20%, looped and faded to retain 70 seconds. New eagle asset measured -19.8 dBFS mean, -4.2 dBFS peak.
+NOT RUN — full browser UI smoke test: installed Chromium binary absent in the build environment. Actual display, startup tabs and audio playback need verification on Kali.
+NOT RUN — third-party scanners, actual public site diagnostic requests, live APT installation and Shodan API request. Public DNS target authorization/resolution and profile dispatch tested using mocks, not a live scan against pentestcraft.org.
+The 612 names were verified against the supplied filename list; no third-party script source was copied. Actual installation is detected locally. Only the 37 curated checks (including the six new diagnostic profiles) are executable through PentVectis when installed, only in labs. Credential-guessing scripts such as mongodb-brute are displayed for review only.
+
+Current update: the new NSE adapters are based on official Nmap script documentation and tested with mocked installed file fixtures and command-argument validation. No new third-party scans were executed on a live Kali machine.
+
+Documentation release — 2026-12-27
+PASS — 28 labelled interface illustrations generated using application branding, layout and catalog, and linked from README and lab/profile guides. These are illustrative documentation, not live screenshots or scan evidence.
+PASS — 15 Python unit tests and Node frontend regression test rerun after the documentation/login changes. Python syntax compilation includes the optional screenshot harness and local teaching fixture.
+PASS — original classroom login value remains compatible with the stored SHA-256 digest; the value itself is omitted from the documentation and literal source. The login is an educational gate, not production authentication.
+PASS — the bundled loopback teaching fixture returned expected security headers during an actual local native HTTP check.
+NOT RUN — optional new live screenshot capture harness; working Chromium executable unavailable here. Verify on Kali with Playwright and Chromium before presenting actual screenshots as evidence.
+
+Target handling update - 2026-12-28
+PASS - 16 Python tests including multi-address public hostname handling (mocked DNS; no public scan), private or assigned-own-machine IP resolution, rejection of other globally numbered peer IPs, scope guard, and real loopback HTTP/native diagnostics.
+PASS - Node DOM-stub regression: target type detection, input switching, All Tools filter reset, compatible native public profiles and persistent no-compatible-profile feedback; previous inventory tests retained.
+PASS - Python and JavaScript syntax checks. Packaged existing dashboard and startup assets unchanged.
+NOT RUN - full Kali browser UI test; local Chromium wrapper is installed but its browser binary and Playwright Chromium binary are absent. Public website connectivity and third-party tools are also not live-verified. This is a release candidate, not a claim of production-ready verification.
+
+Live website option display and dispatch update — 2026-12-28
+PASS — 17 Python unit tests, including mocked public hostname Facebook and six Nmap-panel website diagnostics dispatched to the native worker, no external executable required, no external scanner run, and scope rejection of non-web ports/general scanning/NSE. Actual loopback diagnostic tests retained.
+PASS — Node DOM-stub using real catalog: 6 of 46 profiles selectable in Nmap on public hostname, availability toggle, all 14 tool panels expose website diagnostics, shared option runs native provider, all previous NSE inventory regressions retained.
+PASS — Python and JavaScript compilation; existing branding assets retained. Job history is committed before completion is published.
+NOT RUN — real Kali graphical browser or live third-party network diagnostics. Public DNS and network I/O in the new regression are mocked. Public web checks do not enable unrestricted scanning.
+
+Verified scope and public IP/URL update — 2026-12-28
+PASS — 20 Python unit tests; mocked 150.1.7.100 on-link route, exact-IP pairing including controlled remote dedicated server, wrong proof rejection, profile dispatch on verified host, revocation when proof fails and unverified public IP/URL web checks. Existing test suite retained.
+PASS — Node real-catalog DOM-stub regression: all 46 Nmap profiles displayed for IP/URL; compatible profiles appear first, verified lab accepts supported local profile, previous shared-tool and inventory tests remain.
+PASS — actual local loopback lab_peer.py HMAC exchange and wrong-secret rejection. No public target scanned in these tests.
+NOT RUN — interactive Kali/VMware and real public server end-to-end verification. This update does not enable unrestricted arbitrary public scanning or NSE.
