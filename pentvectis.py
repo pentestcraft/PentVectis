@@ -14,13 +14,60 @@ LIMIT=200_000
 PUBLIC_WEB_HOSTS={"pentestcraft.org"}
 BRAND_URLS=("https://pentestcraft.org/","https://tools.pentestcraft.org/","https://solutions.pentestcraft.org/","https://pentestcraft.com/")
 NSE_BATCH_LIMIT=4
+LAB_PROOF_PORT=8765
+LAB_PROOF_PATH="/.well-known/pentvectis-lab"
 # Public classroom gate, not a secure production authentication system.
 CLASSROOM_LOGIN_HASH="8d0173eb9200d21e12d62b2099f71a0a191413dcc1b942903dec450fd2279d31"
 LAB_NETS=[ipaddress.ip_network(n) for n in ["127.0.0.0/8","10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","::1/128","fc00::/7"]]
 class UserError(Exception): pass
+def assigned_local_ip(ip):
+    # Recognize only an address actually assigned to this machine; never infer
+    # authorization for a globally numbered connected subnet or neighboring host.
+    try:
+        a=ipaddress.ip_address(ip)
+        if a.is_multicast or a.is_unspecified or a.is_link_local:return False
+        raw=subprocess.run(["ip","-j","address","show"],capture_output=True,text=True,timeout=3,check=True).stdout
+        return any(ipaddress.ip_address(rec["local"])==a for iface in json.loads(raw) for rec in iface.get("addr_info",[]) if rec.get("local"))
+    except (OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError):return False
 def lab(ip):
-    a=ipaddress.ip_address(ip); return any(a.version==n.version and a in n for n in LAB_NETS)
-def read_target(value,kind):
+    a=ipaddress.ip_address(ip)
+    return any(a.version==n.version and a in n for n in LAB_NETS) or assigned_local_ip(a)
+def direct_peer_route(ip):
+    """Verify a single IPv4 peer is directly on a connected interface."""
+    try:
+        addr=ipaddress.IPv4Address(ip)
+        if not addr.is_global or addr.is_multicast or assigned_local_ip(addr):return None
+        route=json.loads(subprocess.run(["ip","-j","route","get",str(addr)],capture_output=True,text=True,timeout=3,check=True).stdout)[0]
+        if route.get("gateway") or route.get("via") or route.get("multipath") or route.get("type","unicast")!="unicast":return None
+        dev=route.get("dev"); src=route.get("prefsrc") or route.get("src")
+        if not dev or dev=="lo" or not src:return None
+        src=ipaddress.IPv4Address(src)
+        data=json.loads(subprocess.run(["ip","-j","address","show","dev",dev],capture_output=True,text=True,timeout=3,check=True).stdout)
+        for iface in data:
+            if iface.get("ifname")!=dev:continue
+            for rec in iface.get("addr_info",[]):
+                if rec.get("family")!="inet" or rec.get("local")!=str(src):continue
+                net=ipaddress.IPv4Network((src,rec["prefixlen"]),strict=False)
+                if addr in net and addr not in (src,net.network_address,net.broadcast_address):
+                    return {"dev":dev,"source":str(src),"network":str(net)}
+    except (OSError,ValueError,TypeError,KeyError,IndexError,subprocess.SubprocessError):pass
+    return None
+
+def peer_proof(ip,route,code):
+    # Exact host challenge; the secret is never transmitted in the request.
+    # On-link mode binds the known local source and checks the route twice.
+    if route is not None and direct_peer_route(ip)!=route:return False
+    challenge=secrets.token_hex(24)
+    expected=hmac.new(bytes.fromhex(code),(ip+":"+challenge).encode("ascii"),hashlib.sha256).hexdigest()
+    c=http.client.HTTPConnection(ip,LAB_PROOF_PORT,timeout=3,source_address=(route["source"],0) if route else None)
+    try:
+        c.request("GET",LAB_PROOF_PATH+"/"+challenge);r=c.getresponse()
+        body=r.read(65).decode("ascii")
+        return r.status==200 and hmac.compare_digest(body,expected) and (route is None or direct_peer_route(ip)==route)
+    except (OSError,ValueError,http.client.HTTPException):return False
+    finally:c.close()
+
+def read_target(value,kind,peer_check=None):
     if kind not in ("IP","URL","Hostname"): raise UserError("Invalid target type.")
     value=value.strip()
     if not value or len(value)>253: raise UserError("Enter a valid single target.")
@@ -33,20 +80,28 @@ def read_target(value,kind):
         except ValueError: raise UserError("Invalid URL port.")
     else:
         host=value; port=None
-    try: a=ipaddress.ip_address(host); addresses=[str(a)]
+    try: a=ipaddress.ip_address(host); addresses=[str(a)]; literal=True
     except ValueError:
+        literal=False
         if kind=="IP" or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?",host) or ".." in host:
             raise UserError("Use one IP, hostname or URL origin; ranges and command arguments are not supported.")
         try: addresses=sorted({x[4][0] for x in socket.getaddrinfo(host,None,type=socket.SOCK_STREAM)})
         except OSError as e: raise UserError("Hostname could not be resolved.") from e
     host=host.lower().rstrip(".")
-    public_web=(bool(addresses) and host in PUBLIC_WEB_HOSTS and all(ipaddress.ip_address(i).is_global for i in addresses))
-    if len(addresses)!=1 and not public_web: raise UserError("Target resolves to multiple addresses. Select a specific IP.")
-    if public_web and port not in (None,80,443): raise UserError("Public website diagnostics support standard HTTP/HTTPS ports only.")
+    # Routine web/DNS observations can use public origins, including numeric
+    # IP addresses. A globally numbered lab peer requires separate pairing.
     addresses=sorted(addresses,key=lambda i:(ipaddress.ip_address(i).version,i))
-    ip=addresses[0]; a=ipaddress.ip_address(ip)
-    if a.is_multicast or a.is_unspecified or a.is_link_local: raise UserError("Multicast, unspecified and link-local targets are not supported.")
-    return {"value":value,"kind":kind,"host":host,"ip":ip,"port":port,"lab":lab(ip),"public":a.is_global,"public_web":public_web,"addresses":addresses,"scheme":u.scheme if kind=="URL" else None}
+    if not addresses:raise UserError("No address was resolved.")
+    ip=addresses[0];a=ipaddress.ip_address(ip)
+    if any(ipaddress.ip_address(x).is_multicast or ipaddress.ip_address(x).is_unspecified or ipaddress.ip_address(x).is_link_local for x in addresses):
+        raise UserError("Multicast, unspecified and link-local targets are not supported.")
+    verified=bool(len(addresses)==1 and peer_check and peer_check(ip))
+    is_lab=len(addresses)==1 and (lab(ip) or verified)
+    public_web=not is_lab and all(ipaddress.ip_address(x).is_global for x in addresses)
+    if len(addresses)!=1 and not public_web:raise UserError("Target resolves to multiple or mixed-scope addresses. Select a specific authorized IP.")
+    if public_web and port not in (None,80,443):raise UserError("Public website diagnostics support standard HTTP/HTTPS ports only.")
+    return {"value":value,"kind":kind,"host":host,"ip":ip,"port":port,"lab":is_lab,"verified_lab":verified,"public":a.is_global and not is_lab,"public_web":public_web,"public_owner":public_web and host in PUBLIC_WEB_HOSTS,"addresses":addresses,"scheme":u.scheme if kind=="URL" else None}
+
 def status(t):
     return "Built-in" if t["exe"] is None else ("Installed" if shutil.which(t["exe"]) else "Missing")
 def interfaces():
@@ -115,13 +170,15 @@ def run_process(args, max_seconds=45, cancel=None):
         rc=p.wait(); out.seek(0); content=out.read(LIMIT).decode("utf-8","replace")
     return content+(f"\n[{reason}]" if reason else ""),rc,reason
 def active_requirement(target,tool,mode,opts):
-    if lab(target["ip"]): return
+    if lab(target["ip"]) or target.get("verified_lab"): return
     meta=next((m for m in TOOLMAP[tool]["modes"] if m["id"]==mode),{})
-    if target.get("public_web") and meta.get("public"):
+    # Only ordinary website checks on standard web ports are supported.
+    website_mode=(tool in {"native","nmap"} and mode in {"web-connect","headers","security-headers","redirect","certificate","dns"}) or (tool=="nikto" and mode in {"headers","security-headers","redirect"}) or (tool in {"sslscan","testssl"} and mode=="certificate")
+    if target.get("public_web") and meta.get("public") and website_mode:
         if meta.get("port") and single_port(opts) not in (80,443): raise UserError("Public website diagnostics support ports 80 and 443 only.")
         if mode=="certificate" and single_port(opts)!=443: raise UserError("Use port 443 for public TLS certificate checks.")
         return
-    raise UserError("This profile is lab-only. For pentestcraft.org choose a Web port, HTTP(S), DNS or certificate profile. Other public IPs support passive Shodan lookup.")
+    raise UserError("This profile requires an authorized lab host. For public hostnames choose PentVectis Diagnostics: DNS, HTTP(S) headers, web reachability or TLS certificate. Public IPs can use standard web checks. Pair an on-link lab peer to use supported lab profiles.")
 # Standard Nmap data directories; personal/custom scripts are catalogued as metadata only.
 SYSTEM_NSE_DIRS=(Path("/usr/share/nmap/scripts"),Path("/usr/local/share/nmap/scripts"),Path("/usr/share/nmap-common/scripts"))
 def reference_nse_names():
@@ -214,9 +271,16 @@ def open_brand_tabs(opener=None):
         except (OSError,webbrowser.Error):opened.append(False)
     return opened
 
+def uses_native(tool,mode,target):
+    # Public HTTP(S) connectivity in the Nmap panel is implemented natively,
+    # never by launching an external Nmap port scan.
+    return (tool=="native" or (tool=="nmap" and (mode in {"dns","headers","security-headers","redirect","certificate"} or (mode=="web-connect" and target.get("public_web"))))
+            or (tool=="nikto" and mode in {"headers","security-headers","redirect"}) or tool=="netdiscover" or mode in {"certificate","neighbors","route"})
+
 def adapter(tool,mode,target,opts):
     ip=target["ip"]; v6=ipaddress.ip_address(ip).version==6
     if tool=="nmap":
+        if not (lab(ip) or target.get("verified_lab")) or uses_native(tool,mode,target): raise UserError("Use the built-in website diagnostic for this profile.")
         ps=[80,443] if mode=="web-connect" else checked_ports(opts); cmd=["nmap",* (["-6"] if v6 else []),"-sT","-Pn","-n","--max-rate","10","--max-retries","1","--host-timeout","30s","-p",",".join(map(str,ps))]
         if mode=="version": cmd+=["-sV","--version-light"]
         if mode=="nse:batch":
@@ -296,7 +360,7 @@ def native_check(mode,target,opts,cancel):
 class App:
     def __init__(self,data=DATA,network=internet):
         self.data=Path(data); self.data.mkdir(parents=True,exist_ok=True,mode=0o700); self.db=self.data/"pentvectis.sqlite"; self.network=network
-        self.token=secrets.token_urlsafe(32); self.csrf=secrets.token_urlsafe(32); self.start=time.monotonic(); self.session=None; self.lock=threading.RLock(); self.jobs={}; self.pool=concurrent.futures.ThreadPoolExecutor(max_workers=2); self.target=None; self.net=(0,False); self.key=""
+        self.token=secrets.token_urlsafe(32); self.csrf=secrets.token_urlsafe(32); self.start=time.monotonic(); self.session=None; self.lock=threading.RLock(); self.jobs={}; self.pool=concurrent.futures.ThreadPoolExecutor(max_workers=2); self.target=None; self.peer=None; self.pending_peer=None; self.net=(0,False); self.key=""
         with self.conn() as c:
             c.execute("CREATE TABLE IF NOT EXISTS tools (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
             c.execute("CREATE TABLE IF NOT EXISTS history (id TEXT PRIMARY KEY, time TEXT, tool TEXT, target TEXT, mode TEXT, state TEXT, output TEXT, rows TEXT)")
@@ -335,19 +399,54 @@ class App:
             c.row_factory=sqlite3.Row; r=c.execute("SELECT * FROM history WHERE id=?",(id,)).fetchone()
         if not r: raise UserError("History item not found.")
         return {**dict(r),"rows":json.loads(r["rows"])}
+    def peer_matches(self,ip):
+        p=self.peer
+        return bool(p and p["ip"]==ip and time.monotonic()<p["expires"] and (p["route"] is None or direct_peer_route(ip)==p["route"]))
+    def select_target(self,value,kind):
+        self.target=None
+        self.target=read_target(value,kind,self.peer_matches)
+        return self.target
+    def begin_peer(self,remote=False):
+        t=self.target
+        if not t or not t["public"] or len(t["addresses"])!=1:raise UserError("Select one globally numbered on-link lab peer first.")
+        ip=t["ip"];route=direct_peer_route(ip)
+        if not route and remote is not True:raise UserError("Not a directly attached IPv4 lab peer. For an owned dedicated public server, use the separate server verification option.")
+        if ipaddress.ip_address(ip).version!=4:raise UserError("Verification helper currently supports IPv4 hosts.")
+        if remote is True:route=None
+        code=secrets.token_hex(16)
+        self.pending_peer={"ip":ip,"route":route,"code":code,"expires":time.monotonic()+600}
+        return {"ip":ip,"source":route["source"] if route else None,"code":code,"port":LAB_PROOF_PORT,"remote":route is None}
+    def confirm_peer(self):
+        p=self.pending_peer;t=self.target
+        if not p or not t or p["ip"]!=t["ip"] or time.monotonic()>=p["expires"]:raise UserError("Generate a new verification code for this host.")
+        if not peer_proof(p["ip"],p["route"],p["code"]):raise UserError("Verification failed. Run lab_peer.py on the selected machine, and allow TCP 8765 only from your authorized client IP.")
+        self.peer={**p,"expires":time.monotonic()+3600};self.pending_peer=None
+        return self.select_target(t["value"],t["kind"])
+    def revoke_peer(self):
+        self.peer=None;self.pending_peer=None
+        t=self.target
+        if t:
+            try:return self.select_target(t["value"],t["kind"])
+            except UserError:return None
+        return None
     def submit(self,b):
         tid=b.get("tool"); m=b.get("mode"); opts=b.get("options",{}); target=self.target
         if tid not in TOOLMAP or m not in [x["id"] for x in TOOLMAP[tid]["modes"]]: raise UserError("Choose a supported profile.")
         if b.get("authorized") is not True: raise UserError("Confirm authorization before proceeding.")
         if not self.online(True): raise UserError("Internet unavailable. Restore the connection before starting.")
         if not target: raise UserError("Set a target first.")
+        if target.get("verified_lab"):
+            p=self.peer
+            if not self.peer_matches(target["ip"]) or not peer_proof(target["ip"],p["route"],p["code"]):
+                self.revoke_peer()
+                raise UserError("Lab verification expired or the host proof is unavailable. Re-pair the lab peer before using lab profiles.")
         if not isinstance(opts,dict): raise UserError("Invalid options.")
         if m!="import" and tid!="shodan": active_requirement(target,tid,m,opts)
         if tid=="shodan" and not target["public"]: raise UserError("Shodan requires a single public IP.")
         meta=next(x for x in TOOLMAP[tid]["modes"] if x["id"]==m)
         if meta.get("ports"): checked_ports(opts)
         if meta.get("port"): single_port(opts)
-        external=(m not in ("import","certificate","neighbors","route") and tid not in ("native","nikto","netdiscover","shodan"))
+        external=(m!="import" and tid!="shodan" and not uses_native(tid,m,target))
         if external and not shutil.which(TOOLMAP[tid]["exe"]): raise UserError("Required tool is missing. Install "+TOOLMAP[tid]["name"]+" in Tool Manager first.")
         if tid=="nmap" and m=="nse:batch":
             for name in checked_nse_batch(opts):packaged_nse(name)
@@ -356,13 +455,18 @@ class App:
         with self.lock:
             if sum(j["state"] in ("Queued","Running") for j in self.jobs.values())>=2: raise UserError("Two jobs are already active.")
             id=secrets.token_hex(8); event=threading.Event()
-            j={"id":id,"state":"Queued","tool":TOOLMAP[tid]["name"],"target":target["value"],"resolved_ip":target["ip"],"mode":m,"output":"","rows":[],"cancel":event}
+            label=TOOLMAP[tid]["name"]+(" · built-in diagnostics" if tid!="native" and uses_native(tid,m,target) else "")
+            j={"id":id,"state":"Queued","tool":label,"target":target["value"],"resolved_ip":target["ip"],"mode":m,"output":"","rows":[],"cancel":event}
             if tid=="nmap" and m=="nse:batch":j["scripts"]=list(checked_nse_batch(opts))
             self.jobs[id]=j; self.pool.submit(self.work,id,tid,m,target,opts)
         return id
     def work(self,id,tid,m,target,opts):
         j=self.jobs[id]; j["state"]="Running"; state="Completed"; output=""; rows=[]
         try:
+            if target.get("verified_lab"):
+                p=self.peer
+                if not self.peer_matches(target["ip"]) or not peer_proof(target["ip"],p["route"],p["code"]):
+                    raise UserError("Verified lab peer is no longer available.")
             if m=="import":
                 output=opts.get("report","")
                 if not isinstance(output,str) or not output or len(output)>LIMIT: raise UserError("Choose a valid report up to 200 KB.")
@@ -375,7 +479,7 @@ class App:
                     with urllib.request.urlopen(url,timeout=10) as r: obj=json.loads(r.read(LIMIT))
                     output=json.dumps({k:obj[k] for k in ("ip_str","org","isp","asn","hostnames","ports","last_update","country_name") if k in obj},indent=2)
                 except (OSError,ValueError,urllib.error.URLError): raise UserError("Shodan request failed. Check API key, plan, connectivity and IP.")
-            elif tid=="native" or (tid=="nikto" and m in ("headers","security-headers","redirect")) or tid=="netdiscover" or m in ("certificate","neighbors","route"):
+            elif uses_native(tid,m,target):
                 output,rows=native_check(m,target,opts,j["cancel"])
             else:
                 args=adapter(tid,m,target,opts);
@@ -389,8 +493,8 @@ class App:
         except (UserError,OSError,ValueError,http.client.HTTPException) as e: state="Failed"; output=str(e)
         except Exception: state="Failed"; output="Unexpected adapter error. Review configuration and package version."
         with self.lock:
+            with self.conn() as c: c.execute("INSERT INTO history (id,time,tool,target,mode,state,output,rows,resolved_ip) VALUES (?,?,?,?,?,?,?,?,?)",(id,datetime.datetime.now().astimezone().isoformat(timespec="seconds"),j["tool"],j["target"],(m+" ["+", ".join(j["scripts"])+"]") if j.get("scripts") else m,state,output[:LIMIT],json.dumps(rows),j["resolved_ip"]))
             j.update(state=state,output=output[:LIMIT],rows=rows)
-            with self.conn() as c: c.execute("INSERT INTO history (id,time,tool,target,mode,state,output,rows,resolved_ip) VALUES (?,?,?,?,?,?,?,?,?)",(id,datetime.datetime.now().astimezone().isoformat(timespec="seconds"),j["tool"],j["target"],(m+" ["+", ".join(j["scripts"])+"]") if j.get("scripts") else m,state,j["output"],json.dumps(rows),j["resolved_ip"]))
     def install(self,b):
         tid=b.get("tool"); t=TOOLMAP.get(tid)
         if not t or not t["package"]: raise UserError("No external package required.")
@@ -430,7 +534,7 @@ class Handler(BaseHTTPRequestHandler):
             import mimetypes
             p=(ROOT/u.path.lstrip("/")).resolve()
             if STATIC not in p.parents or not p.is_file(): return self.send_json({"error":"Not found"},404)
-            body=p.read_bytes(); self.send_response(200); self.send_header("Content-Type",mimetypes.guess_type(p.name)[0] or "application/octet-stream"); self.send_header("Content-Length",str(len(body))); self.send_header("X-Content-Type-Options","nosniff"); self.end_headers(); self.wfile.write(body); return
+            body=p.read_bytes(); self.send_response(200); self.send_header("Content-Type",mimetypes.guess_type(p.name)[0] or "application/octet-stream"); self.send_header("Content-Length",str(len(body))); self.send_header("X-Content-Type-Options","nosniff"); self.send_header("Cache-Control","no-store"); self.end_headers(); self.wfile.write(body); return
         if not self.authed():return self.send_json({"error":"Login required"},401)
         try:
             path=u.path
@@ -460,8 +564,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.app.session=secrets.token_urlsafe(32); return self.send_json({"ok":True},cookie=f"pvsession={self.app.session}; HttpOnly; SameSite=Strict; Path=/")
             if not self.authed(): return self.send_json({"error":"Login required"},401)
             if path=="/api/target":
-                self.app.target=None
-                self.app.target=read_target(b.get("value",""),b.get("kind","IP")); return self.send_json(self.app.target)
+                return self.send_json(self.app.select_target(b.get("value",""),b.get("kind","IP")))
+            if path=="/api/peer/begin":return self.send_json(self.app.begin_peer(b.get("remote") is True and b.get("dedicated_authorized") is True))
+            if path=="/api/peer/confirm":return self.send_json(self.app.confirm_peer())
+            if path=="/api/peer/revoke":return self.send_json({"target":self.app.revoke_peer()})
             if path=="/api/run": return self.send_json({"id":self.app.submit(b)})
             if path=="/api/cancel":
                 j=self.app.jobs.get(b.get("id"))
@@ -475,7 +581,7 @@ class Handler(BaseHTTPRequestHandler):
             if path=="/api/logout":
                 for job in self.app.jobs.values():
                     if job["state"] in ("Queued","Running"): job["cancel"].set()
-                self.app.session=None; self.app.key=""; self.app.target=None; return self.send_json({"ok":True},cookie="pvsession=; Max-Age=0; Path=/")
+                self.app.session=None; self.app.key=""; self.app.target=None; self.app.peer=None; self.app.pending_peer=None; return self.send_json({"ok":True},cookie="pvsession=; Max-Age=0; Path=/")
             return self.send_json({"error":"Not found"},404)
         except (UserError,ValueError,TypeError,AttributeError) as e: return self.send_json({"error":str(e)},400)
         except Exception: return self.send_json({"error":"Local runtime error."},500)

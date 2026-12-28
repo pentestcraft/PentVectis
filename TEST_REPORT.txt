@@ -15,3 +15,21 @@ PASS — 15 Python unit tests and Node frontend regression test rerun after the 
 PASS — original classroom login value remains compatible with the stored SHA-256 digest; the value itself is omitted from the documentation and literal source. The login is an educational gate, not production authentication.
 PASS — the bundled loopback teaching fixture returned expected security headers during an actual local native HTTP check.
 NOT RUN — optional new live screenshot capture harness; working Chromium executable unavailable here. Verify on Kali with Playwright and Chromium before presenting actual screenshots as evidence.
+
+Target handling update - 2026-12-28
+PASS - 16 Python tests including multi-address public hostname handling (mocked DNS; no public scan), private or assigned-own-machine IP resolution, rejection of other globally numbered peer IPs, scope guard, and real loopback HTTP/native diagnostics.
+PASS - Node DOM-stub regression: target type detection, input switching, All Tools filter reset, compatible native public profiles and persistent no-compatible-profile feedback; previous inventory tests retained.
+PASS - Python and JavaScript syntax checks. Packaged existing dashboard and startup assets unchanged.
+NOT RUN - full Kali browser UI test; local Chromium wrapper is installed but its browser binary and Playwright Chromium binary are absent. Public website connectivity and third-party tools are also not live-verified. This is a release candidate, not a claim of production-ready verification.
+
+Live website option display and dispatch update — 2026-12-28
+PASS — 17 Python unit tests, including mocked public hostname Facebook and six Nmap-panel website diagnostics dispatched to the native worker, no external executable required, no external scanner run, and scope rejection of non-web ports/general scanning/NSE. Actual loopback diagnostic tests retained.
+PASS — Node DOM-stub using real catalog: 6 of 46 profiles selectable in Nmap on public hostname, availability toggle, all 14 tool panels expose website diagnostics, shared option runs native provider, all previous NSE inventory regressions retained.
+PASS — Python and JavaScript compilation; existing branding assets retained. Job history is committed before completion is published.
+NOT RUN — real Kali graphical browser or live third-party network diagnostics. Public DNS and network I/O in the new regression are mocked. Public web checks do not enable unrestricted scanning.
+
+Verified scope and public IP/URL update — 2026-12-28
+PASS — 20 Python unit tests; mocked 150.1.7.100 on-link route, exact-IP pairing including controlled remote dedicated server, wrong proof rejection, profile dispatch on verified host, revocation when proof fails and unverified public IP/URL web checks. Existing test suite retained.
+PASS — Node real-catalog DOM-stub regression: all 46 Nmap profiles displayed for IP/URL; compatible profiles appear first, verified lab accepts supported local profile, previous shared-tool and inventory tests remain.
+PASS — actual local loopback lab_peer.py HMAC exchange and wrong-secret rejection. No public target scanned in these tests.
+NOT RUN — interactive Kali/VMware and real public server end-to-end verification. This update does not enable unrestricted arbitrary public scanning or NSE.

@@ -63,7 +63,12 @@ TOOLS = [
 tool("nmap","Nmap","nmap","nmap","◉","cyan",["host","port","vuln","firewall"],"Bounded TCP connectivity, service identification and read-only NSE checks.",[
 mode("connect","TCP connection check","Connect to selected TCP service ports on one lab host.",ports=True),
 mode("version","Service identification","Light service version probes; results are not vulnerability confirmation.",ports=True),
-mode("web-connect","Web port reachability","Check only HTTP and HTTPS TCP ports (80 and 443).",public=True),
+mode("web-connect","Web port reachability","Check only HTTP and HTTPS TCP ports (80 and 443). Public website checks use the built-in engine.",public=True),
+mode("dns","DNS resolution summary (built-in)","Show the hostname's resolved addresses and pinned endpoint.",public=True,native=True),
+mode("headers","HTTP(S) response headers (built-in)","Read the initial HTTP response using one HEAD request.",port=True,public=True,native=True),
+mode("security-headers","Security headers (built-in)","Observe standard security response headers; not a confirmed vulnerability.",port=True,public=True,native=True),
+mode("redirect","HTTP redirect observation (built-in)","Read the initial redirect response without following it.",port=True,public=True,native=True),
+mode("certificate","TLS certificate (built-in)","Verify the HTTPS certificate and report negotiated TLS details.",port=True,public=True,native=True),
 mode("nse:batch","Multiple NSE diagnostics","Choose 1–4 installed diagnostic checks in the NSE library.",ports=True,library=True),
 *[mode("nse:"+s,s,d,ports=True,default_ports=NSE_PORTS[s]) for s,d in NSE.items()]],"https://www.kali.org/tools/nmap/"),
 tool("zenmap","Zenmap","zenmap","zenmap","▣","cyan",["host","port"],"Graphical Nmap report viewer; import a saved XML report.",[mode("import","Import Nmap XML","View an existing XML report inside PentVectis.",file=True)],"https://nmap.org/zenmap/"),

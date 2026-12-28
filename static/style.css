@@ -41,3 +41,7 @@ header .header-logo{width:min(36%,510px);max-height:103px}
 .nse-item>span{overflow-wrap:anywhere}
 .nse-item>span:last-of-type{text-align:right;max-width:160px}
 .mode:has(input:disabled){opacity:.65}
+
+.public-profile{margin:9px 0;padding:10px;border:1px solid #287a90;background:#123343;border-radius:7px;display:flex;flex-direction:column;gap:8px}.public-profile b{color:#8ef2db}.public-profile label,.public-profile p{font-size:12px;color:#c8dfef}.public-profile button{align-self:flex-start}
+
+.peer-panel{margin:0 10px 10px;padding:10px;background:#122d3e;border:1px solid #306c86;border-radius:8px;font-size:12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}.peer-panel p{color:#c5def0;flex-basis:100%;line-height:1.5}.peer-panel pre{margin:8px 0;padding:8px;background:#0b1c2c;border-radius:5px;overflow-wrap:anywhere;user-select:all}.peer-panel #peerSetup{flex-basis:100%}.peer-panel #peerMessage{color:#8ae7d6}

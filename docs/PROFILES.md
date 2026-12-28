@@ -10,49 +10,56 @@ This reference is generated from the v1.1.0 local application catalog. Profiles 
 
 Bounded TCP connectivity, service identification and read-only NSE checks.
 
+For public website targets, six built-in profiles are available and shown first. The Nmap external scan and NSE profiles remain lab-only. Other tool panels also provide the six shared built-in website checks, without executing unrelated external utilities.
+
 | # | Profile | Description |
 |---:|---|---|
 | 01 | TCP connection check | Connect to selected TCP service ports on one lab host. |
 | 02 | Service identification | Light service version probes; results are not vulnerability confirmation. |
-| 03 | Web port reachability | Check only HTTP and HTTPS TCP ports (80 and 443). |
-| 04 | Multiple NSE diagnostics | Choose 1–4 installed diagnostic checks in the NSE library. |
-| 05 | ssl-cert | Display the presented TLS certificate |
-| 06 | ssh-hostkey | Read SSH public host keys |
-| 07 | ssh2-enum-algos | List SSH algorithms |
-| 08 | banner | Read a service's initial banner |
-| 09 | ftp-syst | Query FTP system information |
-| 10 | pop3-capabilities | List POP3 capabilities |
-| 11 | imap-capabilities | List IMAP capabilities |
-| 12 | smtp-commands | List SMTP capabilities |
-| 13 | http-title | Read the HTTP page title |
-| 14 | http-headers | Read HTTP response headers |
-| 15 | http-security-headers | Review HTTP security response headers |
-| 16 | http-date | Compare HTTP server date with local time |
-| 17 | ssl-date | Inspect TLS server time where supported |
-| 18 | tls-alpn | List negotiated application protocols |
-| 19 | smb-protocols | List supported SMB protocol dialects |
-| 20 | smb2-capabilities | Inspect advertised SMB2 capabilities |
-| 21 | smb2-security-mode | Inspect SMB2 signing policy |
-| 22 | smb2-time | Read SMB2 server date |
-| 23 | ldap-rootdse | Read LDAP root DSE metadata |
-| 24 | mysql-info | Read MySQL protocol and capability information |
-| 25 | mongodb-info | Read MongoDB server build and status information |
-| 26 | vnc-info | Inspect VNC protocol and advertised security types |
-| 27 | amqp-info | Inspect AMQP server properties |
-| 28 | telnet-encryption | Check Telnet encryption support |
-| 29 | http-robots.txt | Read the published robots.txt file |
-| 30 | afp-serverinfo | Read advertised AFP service capabilities without accessing shared files |
-| 31 | http-cookie-flags | Review session-cookie security flags at the root resource |
-| 32 | rdp-enum-encryption | Inspect advertised RDP security layers and encryption support |
-| 33 | rtsp-methods | Query supported RTSP methods |
-| 34 | xmpp-info | Inspect advertised XMPP stream and TLS capabilities |
-| 35 | cups-info | Read printer service inventory from an authorized lab CUPS server |
-| 36 | tls-nextprotoneg | Check legacy TLS NPN application-protocol negotiation |
-| 37 | sslv2 | Check whether obsolete SSLv2 is enabled and report advertised ciphers |
-| 38 | daytime | Read the clock value advertised by a lab Daytime service |
-| 39 | rfc868-time | Read the RFC 868 Time service clock value |
-| 40 | socks-auth-info | Inspect advertised SOCKS authentication mechanisms without trying credentials |
-| 41 | http-favicon | Identify the served favicon or its hash on a lab web service |
+| 03 | Web port reachability | Check only HTTP and HTTPS TCP ports (80 and 443). Public website checks use the built-in engine. |
+| 04 | DNS resolution summary (built-in) | Show the hostname's resolved addresses and pinned endpoint. |
+| 05 | HTTP(S) response headers (built-in) | Read the initial HTTP response using one HEAD request. |
+| 06 | Security headers (built-in) | Observe standard security response headers; not a confirmed vulnerability. |
+| 07 | HTTP redirect observation (built-in) | Read the initial redirect response without following it. |
+| 08 | TLS certificate (built-in) | Verify the HTTPS certificate and report negotiated TLS details. |
+| 09 | Multiple NSE diagnostics | Choose 1–4 installed diagnostic checks in the NSE library. |
+| 10 | ssl-cert | Display the presented TLS certificate |
+| 11 | ssh-hostkey | Read SSH public host keys |
+| 12 | ssh2-enum-algos | List SSH algorithms |
+| 13 | banner | Read a service's initial banner |
+| 14 | ftp-syst | Query FTP system information |
+| 15 | pop3-capabilities | List POP3 capabilities |
+| 16 | imap-capabilities | List IMAP capabilities |
+| 17 | smtp-commands | List SMTP capabilities |
+| 18 | http-title | Read the HTTP page title |
+| 19 | http-headers | Read HTTP response headers |
+| 20 | http-security-headers | Review HTTP security response headers |
+| 21 | http-date | Compare HTTP server date with local time |
+| 22 | ssl-date | Inspect TLS server time where supported |
+| 23 | tls-alpn | List negotiated application protocols |
+| 24 | smb-protocols | List supported SMB protocol dialects |
+| 25 | smb2-capabilities | Inspect advertised SMB2 capabilities |
+| 26 | smb2-security-mode | Inspect SMB2 signing policy |
+| 27 | smb2-time | Read SMB2 server date |
+| 28 | ldap-rootdse | Read LDAP root DSE metadata |
+| 29 | mysql-info | Read MySQL protocol and capability information |
+| 30 | mongodb-info | Read MongoDB server build and status information |
+| 31 | vnc-info | Inspect VNC protocol and advertised security types |
+| 32 | amqp-info | Inspect AMQP server properties |
+| 33 | telnet-encryption | Check Telnet encryption support |
+| 34 | http-robots.txt | Read the published robots.txt file |
+| 35 | afp-serverinfo | Read advertised AFP service capabilities without accessing shared files |
+| 36 | http-cookie-flags | Review session-cookie security flags at the root resource |
+| 37 | rdp-enum-encryption | Inspect advertised RDP security layers and encryption support |
+| 38 | rtsp-methods | Query supported RTSP methods |
+| 39 | xmpp-info | Inspect advertised XMPP stream and TLS capabilities |
+| 40 | cups-info | Read printer service inventory from an authorized lab CUPS server |
+| 41 | tls-nextprotoneg | Check legacy TLS NPN application-protocol negotiation |
+| 42 | sslv2 | Check whether obsolete SSLv2 is enabled and report advertised ciphers |
+| 43 | daytime | Read the clock value advertised by a lab Daytime service |
+| 44 | rfc868-time | Read the RFC 868 Time service clock value |
+| 45 | socks-auth-info | Inspect advertised SOCKS authentication mechanisms without trying credentials |
+| 46 | http-favicon | Identify the served favicon or its hash on a lab web service |
 
 ## Zenmap
 

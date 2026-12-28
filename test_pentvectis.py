@@ -1,6 +1,6 @@
 import unittest,tempfile,time,threading,socket,http.client,json,os,hashlib
 from unittest.mock import patch
-from pentvectis import App,serve,read_target,lab,adapter,xml_rows,native_check,UserError,checked_ports,active_requirement,nse_directory,packaged_nse,checked_nse_batch,reference_nse_names,open_brand_tabs,BRAND_URLS
+from pentvectis import App,serve,read_target,lab,adapter,xml_rows,native_check,UserError,checked_ports,active_requirement,nse_directory,packaged_nse,checked_nse_batch,reference_nse_names,open_brand_tabs,BRAND_URLS,uses_native,direct_peer_route,peer_proof
 from catalog import TOOLS,TCP_PORTS,NSE,NSE_PORTS
 class Tests(unittest.TestCase):
     def test_target(self):
@@ -20,13 +20,137 @@ class Tests(unittest.TestCase):
             active_requirement(t,"native","headers",{"port":443})
             active_requirement(t,"native","dns",{})
             active_requirement(t,"nmap","web-connect",{})
-            self.assertIn("80,443",adapter("nmap","web-connect",t,{}))
+            self.assertTrue(uses_native("nmap","web-connect",t))
+            with self.assertRaises(UserError):adapter("nmap","web-connect",t,{})
             for tool,mode,opts in [("native","headers",{"port":22}),("nmap","connect",{"ports":[22]}),("nmap","nse:ssl-cert",{"ports":[443]}),("native","certificate",{"port":80})]:
                 with self.assertRaises(UserError):active_requirement(t,tool,mode,opts)
             with self.assertRaises(UserError):read_target("https://pentestcraft.org:8080","URL")
-            with self.assertRaises(UserError):read_target("elsewhere.example","Hostname")
+            other_site=read_target("facebook.com","Hostname") # DNS answers are mocked; no public scan.
+            self.assertTrue(other_site["public_web"])
+            self.assertFalse(other_site["public_owner"])
+            self.assertEqual(other_site["ip"],"93.184.216.34")
+            for tool,mode,opts in [("native","dns",{}),("native","headers",{"port":443}),("native","certificate",{"port":443}),("nikto","headers",{"port":80}),("sslscan","certificate",{"port":443})]:
+                active_requirement(other_site,tool,mode,opts)
+            for mode,opts in [("web-connect",{}),("dns",{}),("headers",{"port":443}),("security-headers",{"port":443}),("redirect",{"port":80}),("certificate",{"port":443})]:
+                active_requirement(other_site,"nmap",mode,opts)
+                self.assertTrue(uses_native("nmap",mode,other_site))
+            with self.assertRaises(UserError):active_requirement(other_site,"nmap","headers",{"port":8080})
+            for tool,mode,opts in [("native","connect",{"ports":[22]}),("nmap","connect",{"ports":[22]}),("nmap","nse:ssl-cert",{"ports":[443]}),("sslscan","tls",{"port":443}),("native","headers",{"port":8080})]:
+                with self.assertRaises(UserError):active_requirement(other_site,tool,mode,opts)
+        mixed=[(socket.AF_INET,socket.SOCK_STREAM,6,"",("192.168.0.10",0)),addresses[0]]
+        with patch("pentvectis.socket.getaddrinfo",return_value=mixed):
+            with self.assertRaises(UserError):read_target("mixed.example","Hostname")
         other=read_target("8.8.8.8","IP")
-        with self.assertRaises(UserError):active_requirement(other,"native","headers",{"port":443})
+        self.assertTrue(other["public_web"])
+        active_requirement(other,"native","headers",{"port":443})
+        active_requirement(other,"nmap","web-connect",{})
+        with self.assertRaises(UserError):active_requirement(other,"nmap","version",{"ports":[443]})
+        t=read_target("http://8.8.8.8","URL")
+        self.assertTrue(t["public_web"])
+        active_requirement(t,"nmap","web-connect",{})
+    def test_public_nmap_panel_native_worker(self):
+        # Reproduce the reported Facebook hostname with mocked DNS and I/O.
+        # No public scans; verify submit, native dispatch, history and guard.
+        addresses=[(socket.AF_INET,socket.SOCK_STREAM,6,"",("93.184.216.34",0))]
+        with tempfile.TemporaryDirectory() as td:
+            app=App(td,network=lambda:True)
+            try:
+                with patch("pentvectis.socket.getaddrinfo",return_value=addresses):
+                    app.target=read_target("facebook.com","Hostname")
+                with patch("pentvectis.shutil.which",return_value=None),patch("pentvectis.native_check",return_value=("Fixture website result",[])) as native,patch("pentvectis.run_process") as external:
+                    for mode,opts in [("web-connect",{}),("dns",{}),("headers",{"port":443}),("security-headers",{"port":443}),("redirect",{"port":80}),("certificate",{"port":443})]:
+                        jid=app.submit({"tool":"nmap","mode":mode,"authorized":True,"options":opts})
+                        deadline=time.monotonic()+5
+                        while app.jobs[jid]["state"] in ("Queued","Running") and time.monotonic()<deadline:time.sleep(.01)
+                        self.assertEqual(app.jobs[jid]["state"],"Completed")
+                        self.assertEqual(native.call_args.args[:3],(mode,app.target,opts))
+                        self.assertIn("built-in diagnostics",app.jobs[jid]["tool"])
+                        self.assertEqual(app.detail(jid)["target"],"facebook.com")
+                    external.assert_not_called()
+                    for mode,opts in [("connect",{"ports":[22]}),("version",{"ports":[80]}),("nse:ssl-cert",{"ports":[443]}),("headers",{"port":22})]:
+                        with self.assertRaises(UserError):app.submit({"tool":"nmap","mode":mode,"authorized":True,"options":opts})
+                # Actual local TCP adapter remains Nmap for a loopback lab.
+                labtarget=read_target("127.0.0.1","IP")
+                self.assertFalse(uses_native("nmap","web-connect",labtarget))
+                self.assertIn("80,443",adapter("nmap","web-connect",labtarget,{}))
+            finally:app.pool.shutdown()
+    def test_assigned_local_global_numbered_ip(self):
+        from types import SimpleNamespace
+        result=SimpleNamespace(stdout=json.dumps([{"addr_info":[{"family":"inet","local":"150.1.7.101"},{"family":"inet","local":"192.168.56.102"}]}]))
+        with patch("pentvectis.subprocess.run",return_value=result):
+            self.assertTrue(lab("150.1.7.101"))
+            self.assertFalse(lab("150.1.7.102"))
+            self.assertTrue(lab("192.168.56.102"))
+            t=read_target("150.1.7.101","IP")
+            self.assertTrue(t["lab"])
+            self.assertFalse(t["public"])
+            active_requirement(t,"native","connect",{"ports":[8000]})
+            unfamiliar=read_target("150.1.7.102","IP")
+            self.assertFalse(unfamiliar["lab"])
+            with self.assertRaises(UserError):active_requirement(unfamiliar,"native","connect",{"ports":[8000]})
+        with patch("pentvectis.subprocess.run",side_effect=OSError):
+            self.assertFalse(lab("150.1.7.101"))
+    def test_direct_peer_route(self):
+        from types import SimpleNamespace
+        def ip_runner(cmd,**kw):
+            if cmd==["ip","-j","address","show"]:out=[{"addr_info":[{"family":"inet","local":"150.1.7.101"}]}]
+            elif cmd==["ip","-j","route","get","150.1.7.100"]:out=[{"dev":"eth1","prefsrc":"150.1.7.101"}]
+            elif cmd==["ip","-j","address","show","dev","eth1"]:out=[{"ifname":"eth1","addr_info":[{"family":"inet","local":"150.1.7.101","prefixlen":24}]}]
+            else:out=[{"dev":"eth0","gateway":"192.168.1.1","prefsrc":"192.168.1.10"}]
+            return SimpleNamespace(stdout=json.dumps(out))
+        with patch("pentvectis.subprocess.run",side_effect=ip_runner):
+            self.assertEqual(direct_peer_route("150.1.7.100"),{"dev":"eth1","source":"150.1.7.101","network":"150.1.7.0/24"})
+            self.assertIsNone(direct_peer_route("8.8.8.8"))
+    def test_peer_scope(self):
+        route={"dev":"eth1","source":"150.1.7.101","network":"150.1.7.0/24"}
+        with tempfile.TemporaryDirectory() as td:
+            app=App(td,network=lambda:True)
+            try:
+                with patch("pentvectis.direct_peer_route",side_effect=lambda ip:route if ip=="150.1.7.100" else None):
+                    self.assertTrue(app.select_target("150.1.7.100","IP")["public_web"])
+                    self.assertFalse(app.target["lab"])
+                    with self.assertRaises(UserError):app.submit({"tool":"nmap","mode":"connect","authorized":True,"options":{"ports":[22]}})
+                    data=app.begin_peer();self.assertEqual(data["source"],"150.1.7.101")
+                    with patch("pentvectis.peer_proof",return_value=False):
+                        with self.assertRaises(UserError):app.confirm_peer()
+                    with patch("pentvectis.peer_proof",return_value=True) as proof:
+                        self.assertTrue(app.confirm_peer()["verified_lab"])
+                        self.assertTrue(app.select_target("https://150.1.7.100","URL")["lab"])
+                        with patch("pentvectis.shutil.which",return_value="/mock/nmap"),patch("pentvectis.run_process",return_value=("<nmaprun/>",0,None)) as proc:
+                            jid=app.submit({"tool":"nmap","mode":"connect","authorized":True,"options":{"ports":[22]}})
+                            deadline=time.monotonic()+5
+                            while app.jobs[jid]["state"] in ("Running","Queued") and time.monotonic()<deadline:time.sleep(.01)
+                            self.assertEqual(app.jobs[jid]["state"],"Completed");self.assertEqual(proc.call_args.args[0][-1],"150.1.7.100")
+                            self.assertGreaterEqual(proof.call_count,3)
+                    app.peer["expires"]=time.monotonic()-1
+                    self.assertFalse(app.select_target("150.1.7.100","IP")["lab"])
+                    self.assertFalse(app.select_target("150.1.7.102","IP")["lab"])
+                    app.select_target("8.8.8.8","IP")
+                    with self.assertRaises(UserError):app.begin_peer()
+                    remote=app.begin_peer(remote=True);self.assertTrue(remote["remote"])
+                    with patch("pentvectis.peer_proof",return_value=False):
+                        with self.assertRaises(UserError):app.confirm_peer()
+                    with patch("pentvectis.peer_proof",return_value=True):
+                        self.assertTrue(app.confirm_peer()["verified_lab"])
+                    with patch("pentvectis.peer_proof",return_value=False):
+                        with self.assertRaises(UserError):app.submit({"tool":"nmap","mode":"connect","authorized":True,"options":{"ports":[22]}})
+                    self.assertFalse(app.target["lab"])
+            finally:app.pool.shutdown()
+    def test_peer_challenge(self):
+        from lab_peer import response
+        from types import SimpleNamespace
+        code="b"*32
+        class FakeConnection:
+            def __init__(self,*args,**kwargs): self.path=""
+            def request(self,method,path):self.path=path
+            def getresponse(self):
+                nonce=self.path.rsplit("/",1)[1]
+                return SimpleNamespace(status=200,read=lambda n:response(code,"8.8.8.8",nonce).encode("ascii"))
+            def close(self):pass
+        with patch("pentvectis.http.client.HTTPConnection",side_effect=FakeConnection):
+            self.assertTrue(peer_proof("8.8.8.8",None,code))
+            self.assertFalse(peer_proof("8.8.8.8",None,"a"*32))
+            self.assertFalse(peer_proof("8.8.4.4",None,code))
     def test_nse_directory(self):
         from pathlib import Path
         with tempfile.TemporaryDirectory() as td:

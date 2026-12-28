@@ -35,6 +35,8 @@ PentVectis is a PentestCraft network security learning workspace for Kali Linux 
 
 ## ⚡ Feature overview
 
+**Verified scope update (28 December 2026):** Supports routine diagnostics for public IPs, hostnames and HTTP(S) origins. Public IP/URL dialogs retain all profiles, with the six compatible website checks prioritized across the 14-tool interface. Advanced supported local profiles are also available after exact-host verification of a globally numbered on-link lab or owned dedicated public IPv4 server. The separate proof helper requires control of the host, not just classroom login. See [Target compatibility and verification](docs/TARGET_HANDLING.md) for the VMware setup, public dedicated-server verification and CTF limitations.
+
 | Feature | What is actually included |
 | --- | --- |
 | Tool library | 14 network-security tool cards; 75 executable and report-review profiles combined |
@@ -44,7 +46,8 @@ PentVectis is a PentestCraft network security learning workspace for Kali Linux 
 | Multi-selection | Select multiple inventory items; run up to four supported installed diagnostic scripts together |
 | TCP service presets | 64 numbered service ports; choose 1–12 in compatible profiles |
 | Tool Manager | Installation status, explicit package installation request, official documentation links |
-| Target handling | One IP, hostname or HTTP(S) origin; original input and resolved IP shown separately |
+| Target handling | Automatic IP, hostname or HTTP(S) origin detection; original input and pinned resolved IP shown separately |
+| Public website checks | Built-in DNS summary, HTTP(S) HEAD/security headers, verified TLS certificate and standard web port reachability |
 | Results | State, port, protocol and service observations; output, history, JSON export |
 | Inventory export | Complete local NSE filename/status metadata export independent of filters |
 | System panel | Hostname, username, CPU, RAM, disk, kernel, own IPs, internet and selected target |
@@ -159,7 +162,7 @@ With the fixture running, port 8000 should be reachable. After stopping it, repe
 
 ![Nmap scan profile interface illustration](docs/previews/tool-nmap.png)
 
-Open Nmap from the Network Tool Library. The profile list includes bounded TCP connection and service identification modes, a web-port check, multiple NSE diagnostics, and named diagnostic profiles. The NSE inventory is discovered locally and reconciled with the supplied filename list.
+Open Nmap from the Network Tool Library. The profile list includes bounded TCP connection and service identification modes, a web-port check, five additional built-in website diagnostics, multiple NSE diagnostics, and named diagnostic profiles. Public targets show the six routine built-in website checks first. Enable **Show lab-only / unavailable options** to review the remaining profiles. The NSE inventory is discovered locally and reconciled with the supplied filename list.
 
 ### Understand availability
 
@@ -187,7 +190,7 @@ Open Nmap from the Network Tool Library. The profile list includes bounded TCP c
 
 ### Scope boundaries
 
-Active NSE checks use one supported private or loopback lab endpoint. Public website checks are limited to the application's explicitly supported website profiles; other public addresses are not active NSE targets. Shodan exact-IP metadata and existing report review are separate functions. See [Security guidance](SECURITY.md).
+Active NSE checks use one supported authorized private, loopback, locally assigned, or verified dedicated IPv4 endpoint. Public hostname selections with multiple globally routable DNS answers are supported, with one validated address pinned. Routine public website checks use supported native diagnostics, including DNS, HTTP(S) HEAD and TLS certificate inspection. Unverified arbitrary public targets do not enable general port scanning or NSE execution; verified dedicated IPv4 hosts can use supported lab profiles. Shodan exact-IP metadata and existing report review are separate functions. See [Target compatibility and verification](docs/TARGET_HANDLING.md) and [Security guidance](SECURITY.md).
 
 ## 📊 Results, output and scan history
 
@@ -259,7 +262,8 @@ Open the **[complete 14-tool illustrated lab manual](docs/LABS.md)** for prerequ
 | Tool missing | Tool Manager → Install or official package instructions; refresh status |
 | NSE shows only some scripts | Clear filters via Show all; refresh the actual Nmap inventory |
 | NSE review-only | No reviewed execution adapter; installation does not change execution eligibility |
-| Local diagnostic not available | Check installed tool, authorized local target, selected port and script status |
+| Local diagnostic not available | Check installed tool, authorized private or actually assigned system IP, selected port and script status |
+| Public website tool not available | Use the built-in website checks inside any tool panel. For your own dedicated globally numbered lab/server, complete exact-host verification; unsupported profiles remain disabled |
 | Permission error | Some adapters require OS-authorized socket capabilities; ask the lab administrator; do not run the entire application as root |
 | No header output | Start the loopback fixture, verify port 8000, and choose the HTTP rather than HTTPS origin |
 | TLS verification fails | Use a properly trusted lab certificate. A trust failure is an observation; do not disable verification |
@@ -298,7 +302,7 @@ The shared classroom login retains the existing credential behavior, with its va
 
 ## 📸 Real UI screenshots and tests
 
-The main dashboard image is a stitched capture supplied by the maintainer, with local IP details redacted. Other bundled previews are educational illustrations, not genuine live captures. On a Kali system with Playwright and a working Chromium/Chrome installation, the optional screenshot test records the actual application screens using a temporary test-only account, lab fixture and synthetic system details. It never starts external scanners or public scans.
+The main dashboard image is a stitched capture supplied by the maintainer, with local IP details redacted. A separate [dashboard design concept](docs/previews/dashboard-design-concept.png) is illustrative and displays example data. Other bundled previews are educational illustrations, not genuine live captures. On a Kali system with Playwright and a working Chromium/Chrome installation, the optional screenshot test records the actual application screens using a temporary test-only account, lab fixture and synthetic system details. It never starts external scanners or public scans.
 
 ```bash
 python3 -m unittest -v test_pentvectis.py
